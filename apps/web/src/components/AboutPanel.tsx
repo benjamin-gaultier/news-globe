@@ -52,8 +52,9 @@ export function AboutPanel({ countries, isMobile, onClose, onSheetChange }: Abou
           <h3 id="about-rank">How stories are ranked</h3>
           <p>
             Headlines from different outlets about the same story are grouped together, and each country’s stories are ranked by how many
-            outlets covered them in the last 24 hours. The globe’s shading shows how widely each country’s top story is covered. The list is
-            rebuilt every hour, and History replays any day hour by hour.
+            outlets covered them in the last 24 hours. The world briefing compares countries by how much of each one’s press covers a story,
+            so countries with more outlets don’t win on numbers alone. The globe’s shading shows how widely each country’s top story is
+            covered. The list is rebuilt every hour, and History replays any day hour by hour.
           </p>
         </section>
         <section aria-labelledby="about-sources">
