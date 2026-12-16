@@ -15,4 +15,13 @@ describe('visitorCountry', () => {
   it('is null when neither names a country on the globe', () => {
     expect(visitorCountry('UTC', ['en', 'fr', 'not a tag'])).toBeNull();
   });
+
+  it('is null in a country without headlines here, whatever the language', () => {
+    expect(visitorCountry('Asia/Bahrain', ['en-US'])).toBeNull();
+    expect(visitorCountry('Europe/Monaco', ['fr-FR'])).toBeNull();
+  });
+
+  it('still goes by the language for a zone the engine lists under another name', () => {
+    expect(visitorCountry('Asia/Kolkata', ['en-IN'])).toBe('IN'); // Chrome lists Asia/Calcutta
+  });
 });
