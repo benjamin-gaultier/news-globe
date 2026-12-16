@@ -30,6 +30,16 @@ export interface Brief {
 
 const storyKey = (code: string, clusterId: string) => `${code}/${clusterId}`;
 
+/** A cross-border story none of whose outlets wrote in the last 24 hours (feeds that post rarely): it isn't news right now. */
+const isStale = (story: WorldStory) => !story.countries.some((c) => COUNTRIES[c.code] && c.outletCount24h > 0);
+
+/**
+ * The national stories of the stale cross-border stories (`isStale`), as `notIn` keys: the briefing leaves
+ * them out wherever they would show, rather than giving the story a line per country.
+ */
+export const staleStories = (world: readonly WorldStory[]): ReadonlySet<string> =>
+  new Set(world.filter(isStale).flatMap((s) => s.countries.map((c) => storyKey(c.code, c.clusterId))));
+
 /** The line's score from its countries' coverage (`lineCoverage`), or null when any of them lacks one. */
 const coverageOf = (countries: readonly BriefCountry[]) =>
   countries.every((c) => c.coverage !== undefined) ? lineCoverage(countries.map((c) => c.coverage!)) : null;
@@ -54,12 +64,16 @@ export const briefOf = (s: TodayStory): Brief => ({
  * first (each country's share of its own press, added up, so a country with
  * more feeds doesn't win on numbers alone, and a bonus for each country beyond
  * the first: see `lineCoverage`), then most countries. With files
- * from before coverage, by outlets instead.
+ * from before coverage, by outlets instead. A cross-border story no outlet has
+ * covered in the last 24 hours (feeds that post rarely) is left out with its
+ * national stories (`staleStories`): it isn't news right now.
  */
 export function topStories(top: readonly TodayStory[], world: readonly WorldStory[]): Brief[] {
   const briefs: Brief[] = [];
   const byStory = new Map<string, Brief>();
+  const stale = staleStories(world);
   for (const story of world) {
+    if (isStale(story)) continue;
     const countries = story.countries
       .filter((c) => COUNTRIES[c.code])
       .map((c) => ({
@@ -71,7 +85,6 @@ export function topStories(top: readonly TodayStory[], world: readonly WorldStor
         outlets: c.outletCount24h,
         coverage: c.coverage,
       }));
-    if (!countries.length) continue;
     const brief: Brief = {
       key: story.id,
       countries,
@@ -85,6 +98,7 @@ export function topStories(top: readonly TodayStory[], world: readonly WorldStor
     for (const c of countries) byStory.set(storyKey(c.code, c.clusterId), brief);
   }
   for (const s of top) {
+    if (stale.has(storyKey(s.unit, s.clusterId))) continue;
     const shared = byStory.get(storyKey(s.unit, s.clusterId));
     if (!shared) {
       briefs.push(briefOf(s));
@@ -103,8 +117,11 @@ export function topStories(top: readonly TodayStory[], world: readonly WorldStor
   );
 }
 
-/** Today's stories that aren't already lines of `briefs`, so the briefing shows each story once. */
-export function notIn(briefs: readonly Brief[], stories: readonly TodayStory[]): TodayStory[] {
+/**
+ * Today's stories that aren't already lines of `briefs`, so the briefing shows each story once,
+ * nor in `left` (the keys of stories left out, from `staleStories`).
+ */
+export function notIn(briefs: readonly Brief[], stories: readonly TodayStory[], left: ReadonlySet<string> = new Set()): TodayStory[] {
   const shown = new Set(briefs.flatMap((b) => b.countries.map((c) => storyKey(c.code, c.clusterId))));
-  return stories.filter((s) => !shown.has(storyKey(s.unit, s.clusterId)));
+  return stories.filter((s) => !shown.has(storyKey(s.unit, s.clusterId)) && !left.has(storyKey(s.unit, s.clusterId)));
 }

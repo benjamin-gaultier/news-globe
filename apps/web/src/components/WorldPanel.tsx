@@ -2,7 +2,7 @@ import type { CountryCode, TodayStory, WorldStory } from '@news-globe/shared';
 import { type FocusEvent, type PointerEvent, type ReactNode, useCallback, useEffect, useMemo, useRef } from 'react';
 import { latestData, useAsync } from '../hooks/useAsync';
 import { useTranslated } from '../hooks/useTranslated';
-import { briefOf, notIn, topStories, type Brief } from '../lib/briefing';
+import { briefOf, notIn, staleStories, topStories, type Brief } from '../lib/briefing';
 import { fetchToday } from '../lib/data';
 import { plural } from '../lib/text';
 import { clock, relativeTime } from '../lib/time';
@@ -128,11 +128,13 @@ function BriefItem({
 /** How far Today's file can lag the index and still join the briefing: a run or two, not hours. */
 const TODAY_MAX_LAG_MS = 3 * 3_600_000;
 
-const outlets = (s: TodayStory) => `${plural(s.outlets, 'outlet')} · ${s.source}`;
+/** "3 outlets"; nothing for a story no outlet covered in the last 24 hours, the window every count covers. */
+const outletCount = (n: number) => (n > 0 ? plural(n, 'outlet') : null);
+const details = (...parts: (string | null)[]) => parts.filter(Boolean).join(' · ');
+const outlets = (s: TodayStory) => details(outletCount(s.outlets), s.source);
+// A cross-border line always has outlets: topStories leaves out the ones without.
 const topDetail = (b: Brief) =>
-  b.countries.length > 1
-    ? `${plural(b.outlets, 'outlet')} in ${b.countries.length} countries`
-    : `${plural(b.outlets, 'outlet')}${b.source ? ` · ${b.source}` : ''}`;
+  b.countries.length > 1 ? `${plural(b.outlets, 'outlet')} in ${b.countries.length} countries` : details(outletCount(b.outlets), b.source);
 
 export interface WorldPanelProps {
   /** Cross-border stories, from the index. */
@@ -179,8 +181,11 @@ export function WorldPanel({
   const lag = loaded && updatedAt ? Date.parse(updatedAt) - Date.parse(loaded.runAt) : 0;
   const today = loaded && lag <= TODAY_MAX_LAG_MS ? loaded : null;
   const top = useMemo(() => topStories(today?.top ?? [], world), [today, world]);
-  const rising = notIn(top, today?.rising ?? []);
-  const lasting = notIn([...top, ...rising.map(briefOf)], today?.lasting ?? []);
+  // A stale cross-border story is out of the whole briefing, not just Top stories (where its countries' stories would
+  // each get a line of their own): an old story from feeds that post rarely is the likeliest to be on top all day.
+  const stale = useMemo(() => staleStories(world), [world]);
+  const rising = notIn(top, today?.rising ?? [], stale);
+  const lasting = notIn([...top, ...rising.map(briefOf)], today?.lasting ?? [], stale);
   // The story pointed at lights the globe, else the one with keyboard focus: the mouse passing over the list
   // leaves the focused story lit once it has gone.
   const lit = useRef<Record<LitBy, readonly CountryCode[] | null>>({ pointer: null, focus: null });
