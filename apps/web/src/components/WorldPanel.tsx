@@ -2,7 +2,7 @@ import type { CountryCode, TodayStory, WorldStory } from '@news-globe/shared';
 import { type FocusEvent, type PointerEvent, type ReactNode, useCallback, useEffect, useMemo, useRef } from 'react';
 import { latestData, useAsync } from '../hooks/useAsync';
 import { useTranslated } from '../hooks/useTranslated';
-import { briefOf, notIn, topStories, type Brief } from '../lib/briefing';
+import { briefOf, notIn, staleStories, topStories, type Brief } from '../lib/briefing';
 import { fetchToday } from '../lib/data';
 import { plural } from '../lib/text';
 import { clock, relativeTime } from '../lib/time';
@@ -181,8 +181,11 @@ export function WorldPanel({
   const lag = loaded && updatedAt ? Date.parse(updatedAt) - Date.parse(loaded.runAt) : 0;
   const today = loaded && lag <= TODAY_MAX_LAG_MS ? loaded : null;
   const top = useMemo(() => topStories(today?.top ?? [], world), [today, world]);
-  const rising = notIn(top, today?.rising ?? []);
-  const lasting = notIn([...top, ...rising.map(briefOf)], today?.lasting ?? []);
+  // A stale cross-border story is out of the whole briefing, not just Top stories (where its countries' stories would
+  // each get a line of their own): an old story from feeds that post rarely is the likeliest to be on top all day.
+  const stale = useMemo(() => staleStories(world), [world]);
+  const rising = notIn(top, today?.rising ?? [], stale);
+  const lasting = notIn([...top, ...rising.map(briefOf)], today?.lasting ?? [], stale);
   // The story pointed at lights the globe, else the one with keyboard focus: the mouse passing over the list
   // leaves the focused story lit once it has gone.
   const lit = useRef<Record<LitBy, readonly CountryCode[] | null>>({ pointer: null, focus: null });

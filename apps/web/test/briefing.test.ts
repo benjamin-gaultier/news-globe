@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { TodayStory, WorldStory } from '@news-globe/shared';
-import { notIn, topStories } from '../src/lib/briefing';
+import { notIn, staleStories, topStories } from '../src/lib/briefing';
 
 const national = (unit: string, clusterId: string, outlets: number): TodayStory => ({
   unit,
@@ -81,6 +81,14 @@ describe('topStories', () => {
       ['w2', 1],
       ['DE/d1', 0],
     ]);
+  });
+
+  it('leaves out the national stories of such a story too, rather than giving it a line per country', () => {
+    const world = [across('w1', 'UY/u1 0', 'CL/c1 0'), across('w2', 'FR/f1 1')];
+    const top = topStories([national('UY', 'u1', 0), national('CL', 'c1', 0), national('DE', 'd1', 2)], world);
+    expect(top.map((b) => b.key)).toEqual(['DE/d1', 'w2']);
+    const later = [national('CL', 'c1', 0), national('FR', 'f1', 1), national('FR', 'f2', 1)];
+    expect(notIn(top, later, staleStories(world)).map((s) => s.clusterId)).toEqual(['f2']);
   });
 
   it('leaves out countries the app doesn’t know', () => {

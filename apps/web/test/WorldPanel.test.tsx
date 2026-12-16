@@ -111,6 +111,23 @@ describe('WorldPanel', () => {
     expect(screen.queryByText(/0 outlets/)).toBeNull();
   });
 
+  it('leaves a stale cross-border story out of the whole briefing, rather than a line per country', async () => {
+    const stale: WorldStory = {
+      ...nato,
+      id: 'w0',
+      countries: nato.countries.map((c) => ({ ...c, clusterId: `${c.clusterId}-old`, outletCount24h: 0 })),
+    };
+    const old = (unit: string, clusterId: string) => item(unit, 'Old summit', { clusterId, outlets: 0, firstSeen: minutesAgo(1440) });
+    renderWorld({
+      body: { ...file, top: [...file.top, old('FR', 'c1-old')], lasting: [old('US', 'c2-old'), ...file.lasting] },
+      world: [nato, stale],
+    });
+    const top = await screen.findByRole('region', { name: 'Top stories' });
+    expect(lines(top).map((l) => l.title)).toEqual(['Budget passes', 'NATO meets', 'Senate vote']);
+    expect(lines(screen.getByRole('region', { name: 'On top all day' })).map((l) => l.title)).toEqual(['Election day']);
+    expect(screen.queryByText('Old summit')).toBeNull();
+  });
+
   it('shows a story that rose this hour and has stayed on top all day once, under Rising', async () => {
     const storm = file.rising[0]!;
     renderWorld({ body: { ...file, lasting: [{ ...storm, state: null }, ...file.lasting] } });
